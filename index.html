@@ -294,7 +294,10 @@
   .calc-out th, .calc-out td { text-align: right; padding: 3px 4px; }
   .calc-out th:first-child, .calc-out td:first-child { text-align: left; }
   .calc-out .bad { color: var(--warn); font-weight: 600; }
-  #semanaTabs button.pasada { opacity: 0.55; text-decoration: line-through; }
+  #semanaTabs button { line-height: 1.15; }
+  #semanaTabs button small { display: block; font-size: 0.68rem; font-weight: 500; color: var(--text-muted); }
+  #semanaTabs button.pasada { opacity: 0.6; }
+  #semanaTabs button.toca { font-weight: 800; }
   .compra-lock { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 0.88rem; font-weight: 600; line-height: 1.4; }
   .compra-lock button { margin-left: 6px; }
   #view-compra.locked #compraList { opacity: 0.5; }
@@ -1033,27 +1036,34 @@ function cookTonightHtml(fecha) {
 let semana = "s1";
 const SEMANA_LABEL = { s1: "Semana 1 (14-20/12)", s2: "Semana 2 (21-27/12)", s3: "Semana 3 (28/12-3/1)", s4: "Semana 4 (4-10/1)", s5: "Semana 5 (11-17/1)", total: "Total 5 semanas" };
 
-/* semana pasada = su último día ya ha pasado: se bloquea para no copiar una compra vieja */
-const _semFin = {};
-function semanaFin(sem) {
-  if (_semFin[sem] !== undefined) return _semFin[sem];
-  let max = null;
+/* Solo está desbloqueada la semana que toca comprar según el calendario: la que contiene
+   el día de mañana (el domingo ya se compra la semana que empieza el lunes). El resto, incluido el Total, solo se consulta. */
+const _semRango = {};
+function semanaRango(sem) {
+  if (_semRango[sem] !== undefined) return _semRango[sem];
+  let min = null, max = null;
   DATA.detalle.forEach(r => {
     if (r.semana !== SEMANA_DETALLE[sem]) return;
     const d = parseFechaDate(r.fecha);
+    if (!min || d < min) min = d;
     if (!max || d > max) max = d;
   });
-  return (_semFin[sem] = max);
+  return (_semRango[sem] = min ? { ini: min, fin: max } : null);
 }
-function semanaPasada(sem) {
-  const fin = semanaFin(sem);
-  if (!fin) return false;
-  return parseFechaDate(toKeyFromDate(new Date())) > fin;
+function semanaCompra() {
+  const t = parseFechaDate(toKeyFromDate(new Date()));
+  t.setDate(t.getDate() + 1);
+  return Object.keys(SEMANA_DETALLE).find(k => { const r = semanaRango(k); return r && t >= r.ini && t <= r.fin; }) || null;
 }
+function semanaBloqueada(sem) { return sem !== semanaCompra(); }
 function semanaActual() {
+  const act = semanaCompra();
+  if (act) return act;
   const keys = Object.keys(SEMANA_DETALLE);
-  return keys.find(k => !semanaPasada(k)) || keys[keys.length - 1];
+  const hoy = parseFechaDate(toKeyFromDate(new Date()));
+  return hoy < semanaRango(keys[0]).ini ? keys[0] : keys[keys.length - 1];
 }
+const fmtCorto = d => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
 
 function checklistKey(sem, ing, uni) { return `tuppersync:${sem}:${ing}:${uni}`; }
 function isChecked(sem, ing, uni) {
@@ -1139,18 +1149,27 @@ function listaCompra() {
 }
 
 function actualizarBloqueo() {
-  const pasada = semanaPasada(semana);
+  const pasada = semanaBloqueada(semana);
+  const act = semanaCompra();
   document.querySelectorAll("#semanaTabs button[data-semana]").forEach(b => {
-    b.classList.toggle("pasada", semanaPasada(b.dataset.semana));
+    const k = b.dataset.semana, r = semanaRango(k);
+    b.classList.toggle("pasada", semanaBloqueada(k));
+    b.classList.toggle("toca", k === act);
+    if (r) b.innerHTML = `${semanaBloqueada(k) ? "🔒 " : ""}Semana ${k.slice(1)}<small>${fmtCorto(r.ini)}–${fmtCorto(r.fin)}</small>`;
+    else b.innerHTML = `${semanaBloqueada(k) ? "🔒 " : ""}${b.textContent.replace("🔒 ", "")}`;
   });
   document.getElementById("view-compra").classList.toggle("locked", pasada);
   document.getElementById("compraCopy").disabled = pasada;
   document.getElementById("compraReset").disabled = pasada;
   const box = document.getElementById("compraLock");
   if (pasada) {
-    const act = semanaActual();
-    box.innerHTML = `⚠ ${SEMANA_LABEL[semana]} ya ha pasado: no se puede copiar ni marcar.` +
-      (semanaPasada(act) ? "" : ` <button class="link-btn" id="irSemanaActual">Ir a la ${SEMANA_LABEL[act]}</button>`);
+    const r = semanaRango(semana);
+    const hoy = parseFechaDate(toKeyFromDate(new Date()));
+    const motivo = semana === "total" ? "El total de las 5 semanas es solo para consultar: compra semana a semana."
+      : r && r.fin < hoy ? `${SEMANA_LABEL[semana]} ya ha pasado.`
+      : `${SEMANA_LABEL[semana]} todavía no toca (se compra el domingo ${fmtCorto(new Date(r.ini.getFullYear(), r.ini.getMonth(), r.ini.getDate() - 1))} o el lunes).`;
+    box.innerHTML = `🔒 ${motivo} Solo consulta: no se puede copiar ni marcar.` +
+      (act ? ` <button class="link-btn" id="irSemanaActual">Ir a la ${SEMANA_LABEL[act]}</button>` : "");
     box.style.display = "";
     const b = document.getElementById("irSemanaActual");
     if (b) b.addEventListener("click", () => seleccionarSemana(act));
@@ -1243,7 +1262,7 @@ function compraTexto() {
 }
 async function copiarCompra() {
   const msg = document.getElementById("compraCopyMsg");
-  if (semanaPasada(semana)) { msg.textContent = "Semana pasada: no se copia"; return; }
+  if (semanaBloqueada(semana)) { msg.textContent = "Semana bloqueada: no se copia"; return; }
   const text = compraTexto();
   if (!text) { msg.textContent = "No queda nada por comprar"; return; }
   let ok = false;
@@ -1260,7 +1279,7 @@ async function copiarCompra() {
 document.getElementById("compraCopy").addEventListener("click", copiarCompra);
 
 document.getElementById("compraReset").addEventListener("click", () => {
-  if (semanaPasada(semana)) return;
+  if (semanaBloqueada(semana)) return;
   document.querySelectorAll("#compraList input:checked").forEach(cb => {
     cb.checked = false;
     setChecked(semana, cb.dataset.ing, cb.dataset.uni, false);
