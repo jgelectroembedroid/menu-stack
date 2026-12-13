@@ -283,6 +283,23 @@
   .shop-row.checked label { color: var(--text-muted); text-decoration: line-through; }
   .shop-row.checked .qty { color: var(--text-muted); text-decoration: line-through; }
   .shop-row.hidden { display: none; }
+  .calc-card { margin-bottom: 16px; padding: 14px 16px; }
+  .calc-card h3 { font-size: 0.95rem; margin-bottom: 4px; }
+  .calc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+  .calc-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 0.75rem; color: var(--text-muted); font-weight: 600; }
+  .calc-grid select, .calc-grid input { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 0.9rem; min-width: 0; }
+  .calc-out { background: var(--accent-soft); border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; line-height: 1.5; }
+  .calc-out .big { font-size: 1.15rem; font-weight: 700; }
+  .calc-out table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.82rem; }
+  .calc-out th, .calc-out td { text-align: right; padding: 3px 4px; }
+  .calc-out th:first-child, .calc-out td:first-child { text-align: left; }
+  .calc-out .bad { color: var(--warn); font-weight: 600; }
+  #semanaTabs button.pasada { opacity: 0.55; text-decoration: line-through; }
+  .compra-lock { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 0.88rem; font-weight: 600; line-height: 1.4; }
+  .compra-lock button { margin-left: 6px; }
+  #view-compra.locked #compraList { opacity: 0.5; }
+  #view-compra.locked .shop-row input[type="checkbox"], #view-compra.locked .shop-row label { pointer-events: none; }
+  #compraCopy:disabled, #compraReset:disabled { opacity: 0.4; cursor: not-allowed; }
 
   footer { text-align: center; color: var(--text-muted); font-size: 0.76rem; margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--border); }
 
@@ -356,6 +373,7 @@
         <button data-view="hoy" class="active">Hoy</button>
         <button data-view="calendario">Calendario</button>
         <button data-view="compra">Compra</button>
+        <button data-view="calc">Calculadora</button>
         <button data-view="guia">Guía</button>
       </nav>
     </div>
@@ -400,6 +418,7 @@
         <button data-semana="s5">Semana 5</button>
         <button data-semana="total">Total 5 sem.</button>
       </div>
+      <div class="compra-lock" id="compraLock" style="display:none;"></div>
       <p class="nota" style="margin-bottom:14px;">Cantidades en crudo, salvo lentejas y garbanzos cocidos.</p>
       <div class="compra-controls">
         <input class="search-input" id="compraSearch" type="text" placeholder="Buscar ingrediente…">
@@ -414,6 +433,43 @@
       </div>
       <div id="compraPacks"></div>
       <div id="compraList"></div>
+    </section>
+
+    <!-- CALCULADORA -->
+    <section class="view" id="view-calc">
+      <div class="segmented" id="calcPersona" style="margin-bottom:14px;">
+        <button data-persona="Juan">Juan</button>
+        <button data-persona="Arantxa">Arantxa</button>
+      </div>
+
+      <div class="card calc-card">
+        <h3>Sustituir o repartir un ingrediente</h3>
+        <p class="nota">Ej.: 120 g de patata → mitad patata y mitad arroz, con el mismo carbohidrato. Pesos en crudo.</p>
+        <div class="calc-grid">
+          <label>Ingrediente del menú<select id="cs_orig"></select></label>
+          <label>Cantidad (g / unidades)<input id="cs_qty" type="number" min="0" step="any" value="120"></label>
+          <label>Igualar<select id="cs_macro"><option value="2">Carbohidrato</option><option value="1">Proteína</option><option value="0">Kcal</option></select></label>
+          <label>Nuevo 1<select id="cs_a"></select></label>
+          <label>Nuevo 2 (opcional)<select id="cs_b"></select></label>
+          <label>% del macro en Nuevo 1<input id="cs_pct" type="number" min="0" max="100" step="5" value="50"></label>
+        </div>
+        <div class="calc-out" id="cs_out"></div>
+      </div>
+
+      <div class="card calc-card">
+        <h3>¿Cuánto cabe de un ingrediente?</h3>
+        <p class="nota" id="cm_nota"></p>
+        <div class="calc-grid">
+          <label>Día<select id="cm_fecha"></select></label>
+          <label>Ingrediente<select id="cm_ing"></select></label>
+        </div>
+        <div class="calc-grid" id="cm_obj" style="display:none;">
+          <label>Tope kcal/día<input id="cm_ok" type="number" min="0" step="50"></label>
+          <label>Tope proteína (g)<input id="cm_op" type="number" min="0" step="5"></label>
+          <label>Tope carbohidrato (g)<input id="cm_oc" type="number" min="0" step="5"></label>
+        </div>
+        <div class="calc-out" id="cm_out"></div>
+      </div>
     </section>
 
     <!-- GUÍA -->
@@ -977,6 +1033,28 @@ function cookTonightHtml(fecha) {
 let semana = "s1";
 const SEMANA_LABEL = { s1: "Semana 1 (14-20/12)", s2: "Semana 2 (21-27/12)", s3: "Semana 3 (28/12-3/1)", s4: "Semana 4 (4-10/1)", s5: "Semana 5 (11-17/1)", total: "Total 5 semanas" };
 
+/* semana pasada = su último día ya ha pasado: se bloquea para no copiar una compra vieja */
+const _semFin = {};
+function semanaFin(sem) {
+  if (_semFin[sem] !== undefined) return _semFin[sem];
+  let max = null;
+  DATA.detalle.forEach(r => {
+    if (r.semana !== SEMANA_DETALLE[sem]) return;
+    const d = parseFechaDate(r.fecha);
+    if (!max || d > max) max = d;
+  });
+  return (_semFin[sem] = max);
+}
+function semanaPasada(sem) {
+  const fin = semanaFin(sem);
+  if (!fin) return false;
+  return parseFechaDate(toKeyFromDate(new Date())) > fin;
+}
+function semanaActual() {
+  const keys = Object.keys(SEMANA_DETALLE);
+  return keys.find(k => !semanaPasada(k)) || keys[keys.length - 1];
+}
+
 function checklistKey(sem, ing, uni) { return `tuppersync:${sem}:${ing}:${uni}`; }
 function isChecked(sem, ing, uni) {
   try { return localStorage.getItem(checklistKey(sem, ing, uni)) === "1"; } catch (e) { return false; }
@@ -1060,7 +1138,32 @@ function listaCompra() {
   return [...map.values()];
 }
 
+function actualizarBloqueo() {
+  const pasada = semanaPasada(semana);
+  document.querySelectorAll("#semanaTabs button[data-semana]").forEach(b => {
+    b.classList.toggle("pasada", semanaPasada(b.dataset.semana));
+  });
+  document.getElementById("view-compra").classList.toggle("locked", pasada);
+  document.getElementById("compraCopy").disabled = pasada;
+  document.getElementById("compraReset").disabled = pasada;
+  const box = document.getElementById("compraLock");
+  if (pasada) {
+    const act = semanaActual();
+    box.innerHTML = `⚠ ${SEMANA_LABEL[semana]} ya ha pasado: no se puede copiar ni marcar.` +
+      (semanaPasada(act) ? "" : ` <button class="link-btn" id="irSemanaActual">Ir a la ${SEMANA_LABEL[act]}</button>`);
+    box.style.display = "";
+    const b = document.getElementById("irSemanaActual");
+    if (b) b.addEventListener("click", () => seleccionarSemana(act));
+  } else box.style.display = "none";
+}
+function seleccionarSemana(sem) {
+  semana = sem;
+  document.querySelectorAll("#semanaTabs button").forEach(b => b.classList.toggle("active", b.dataset.semana === sem));
+  renderCompra();
+}
+
 function renderCompra() {
+  actualizarBloqueo();
   const list = document.getElementById("compraList");
   const items = listaCompra().filter(r => r[semana] > 0.0001);
   const byCat = new Map();
@@ -1128,9 +1231,7 @@ document.getElementById("tabs").addEventListener("click", e => {
 document.getElementById("semanaTabs").addEventListener("click", e => {
   const btn = e.target.closest("button[data-semana]");
   if (!btn) return;
-  semana = btn.dataset.semana;
-  document.querySelectorAll("#semanaTabs button").forEach(b => b.classList.toggle("active", b === btn));
-  renderCompra();
+  seleccionarSemana(btn.dataset.semana);
 });
 
 document.getElementById("compraSearch").addEventListener("input", applySearchFilter);
@@ -1142,6 +1243,7 @@ function compraTexto() {
 }
 async function copiarCompra() {
   const msg = document.getElementById("compraCopyMsg");
+  if (semanaPasada(semana)) { msg.textContent = "Semana pasada: no se copia"; return; }
   const text = compraTexto();
   if (!text) { msg.textContent = "No queda nada por comprar"; return; }
   let ok = false;
@@ -1158,6 +1260,7 @@ async function copiarCompra() {
 document.getElementById("compraCopy").addEventListener("click", copiarCompra);
 
 document.getElementById("compraReset").addEventListener("click", () => {
+  if (semanaPasada(semana)) return;
   document.querySelectorAll("#compraList input:checked").forEach(cb => {
     cb.checked = false;
     setChecked(semana, cb.dataset.ing, cb.dataset.uni, false);
@@ -1166,9 +1269,143 @@ document.getElementById("compraReset").addEventListener("click", () => {
   updateProgress();
 });
 
+/* ---------- calculadora ---------- */
+const UNIDAD_ING = new Map();
+DATA.lista_compra.forEach(r => { if (!UNIDAD_ING.has(r.ingrediente)) UNIDAD_ING.set(r.ingrediente, r.unidad); });
+DATA.detalle.forEach(r => { if (!UNIDAD_ING.has(r.ingrediente)) UNIDAD_ING.set(r.ingrediente, r.unidad); });
+const unidadOf = ing => UNIDAD_ING.get(ing) || "g";
+const MACRO_NOMBRE = ["kcal", "proteína", "carbohidrato", "grasa"];
+const ING_ORDEN = Object.keys(COMP).sort((a, b) => a.localeCompare(b, "es"));
+
+function redondeaCant(x, u) { return u === "g" || u === "ml" ? Math.round(x) : Math.round(x * 4) / 4; }
+function macrosDe(ing, q) { const c = COMP[ing]; return c ? c.map(v => v * q) : [0, 0, 0, 0]; }
+
+/* reparte el macro de (orig, qty) entre uno o dos ingredientes nuevos; pct = % que cubre el primero */
+function calcSustituir(orig, qty, idx, a, b, pct) {
+  if (!COMP[orig] || !(qty > 0)) return null;
+  const objetivo = COMP[orig][idx] * qty;
+  if (!(objetivo > 0)) return { error: `${orig} no aporta ${MACRO_NOMBRE[idx]}.` };
+  const parts = [];
+  const share = b ? Math.min(100, Math.max(0, pct)) / 100 : 1;
+  for (const [ing, f] of [[a, share], [b, 1 - share]]) {
+    if (!ing || f <= 0) continue;
+    const per = COMP[ing][idx];
+    if (!(per > 0)) return { error: `${ing} no aporta ${MACRO_NOMBRE[idx]}.` };
+    parts.push({ ing, q: redondeaCant(objetivo * f / per, unidadOf(ing)) });
+  }
+  const antes = macrosDe(orig, qty), despues = [0, 0, 0, 0];
+  parts.forEach(p => macrosDe(p.ing, p.q).forEach((v, i) => { despues[i] += v; }));
+  return { parts, antes, despues };
+}
+
+/* margen de un ingrediente dentro de los topes del día: gramos máximos por cada macro */
+function calcMargen(ing, consumido, topes) {
+  const c = COMP[ing]; if (!c) return null;
+  const lim = [];
+  [[0, "kcal"], [1, "proteína"], [2, "carbohidrato"]].forEach(([i, n]) => {
+    if (topes[i] == null || !(c[i] > 0)) return;
+    lim.push({ macro: n, resto: topes[i] - consumido[i], max: Math.max(0, (topes[i] - consumido[i]) / c[i]) });
+  });
+  return lim.length ? { lim, max: Math.min(...lim.map(l => l.max)) } : null;
+}
+
+function topesCalc(persona, fecha) {
+  if (persona === "Juan") {
+    const info = DATA.calendario.find(c => c.fecha === fecha);
+    const t = info && DIA_TARGETS[info.tipoJuan.charAt(0)];
+    return t ? [t.kcalMax, PROT_MAX, t.carbMax] : [null, null, null];
+  }
+  try { const o = JSON.parse(localStorage.getItem("tuppersync:arantxa-topes") || "[]"); return [0, 1, 2].map(i => o[i] > 0 ? +o[i] : null); }
+  catch (e) { return [null, null, null]; }
+}
+
+function opcionesIng(sel, vacio) {
+  return (vacio ? `<option value="">— ninguno —</option>` : "") +
+    ING_ORDEN.map(i => `<option value="${i}"${i === sel ? " selected" : ""}>${i}</option>`).join("");
+}
+const $c = id => document.getElementById(id);
+const f1 = n => fmtNum(Math.round(n * 10) / 10);
+
+function renderCalcSust() {
+  const out = $c("cs_out");
+  const orig = $c("cs_orig").value, qty = parseFloat($c("cs_qty").value), idx = +$c("cs_macro").value;
+  const a = $c("cs_a").value, b = $c("cs_b").value, pct = parseFloat($c("cs_pct").value);
+  $c("cs_pct").disabled = !b;
+  const r = calcSustituir(orig, qty, idx, a, b, isNaN(pct) ? 50 : pct);
+  if (!r) { out.innerHTML = "Pon una cantidad mayor que 0."; return; }
+  if (r.error) { out.innerHTML = `<span class="bad">${r.error}</span>`; return; }
+  const uni = i => unidadOf(i) === "g" ? "g" : unidadOf(i);
+  const filas = ["Kcal", "Proteína", "Carbohidrato", "Grasa"].map((n, i) => {
+    const d = r.despues[i] - r.antes[i];
+    return `<tr><td>${n}</td><td>${f1(r.antes[i])}</td><td>${f1(r.despues[i])}</td><td${i !== idx && Math.abs(d) > (i === 0 ? 30 : 4) ? ' class="bad"' : ""}>${d > 0 ? "+" : ""}${f1(d)}</td></tr>`;
+  }).join("");
+  out.innerHTML = `<div class="big">${r.parts.map(p => `${fmtNum(p.q)} ${uni(p.ing)} de ${p.ing}`).join("  +  ")}</div>
+    <div>en vez de ${fmtNum(qty)} ${uni(orig)} de ${orig} (mismo ${MACRO_NOMBRE[idx]}).</div>
+    <table><tr><th></th><th>Antes</th><th>Después</th><th>Dif.</th></tr>${filas}</table>
+    <p class="nota" style="margin-top:6px;">Solo se iguala un macro: el resto cambia (en rojo, si la diferencia es notable).</p>`;
+}
+
+function renderCalcMargen() {
+  const persona = getPersonaMacros(), fecha = $c("cm_fecha").value, ing = $c("cm_ing").value;
+  const esJuan = persona === "Juan";
+  $c("cm_obj").style.display = esJuan ? "none" : "";
+  $c("cm_nota").textContent = esJuan
+    ? "Usa los topes de Juan para el tipo de día elegido (kcal y carbohidrato máximos; proteína hasta 160 g) menos lo que ya lleva el menú de ese día."
+    : "Arantxa no tiene objetivos en su plan: pon tú los topes del día (se guardan en este dispositivo) y se calcula lo que sobra tras su menú.";
+  let topes;
+  if (esJuan) topes = topesCalc("Juan", fecha);
+  else {
+    try { localStorage.setItem("tuppersync:arantxa-topes", JSON.stringify([$c("cm_ok").value, $c("cm_op").value, $c("cm_oc").value])); } catch (e) {}
+    topes = [parseFloat($c("cm_ok").value), parseFloat($c("cm_op").value), parseFloat($c("cm_oc").value)].map(v => v > 0 ? v : null);
+  }
+  const m = computeMacros(fecha, persona);
+  const cons = [m.kcal, m.protein, m.carb];
+  const mg = calcMargen(ing, cons, topes);
+  const u = unidadOf(ing);
+  // lo que el plan ya usa de ese ingrediente ese día y esa semana
+  const dia = DET().filter(r => r.fecha === fecha && r.persona === persona && r.ingrediente === ing).reduce((s, r) => s + r.cantidad, 0);
+  const filaSem = DET().find(r => r.fecha === fecha);
+  const col = filaSem && Object.keys(SEMANA_DETALLE).find(k => SEMANA_DETALLE[k] === filaSem.semana);
+  const lc = col && listaCompra().find(r => r.ingrediente === ing);
+  const semTxt = lc && lc[col] > 0 ? `Compra de esa semana (los dos): ${qtyText(lc[col], u)}.` : `No está en la compra de esa semana.`;
+  const diaTxt = dia > 0 ? `El menú de ${persona} ese día ya lleva ${qtyText(dia, u)}.` : `No está en el menú de ${persona} ese día.`;
+  let cuerpo;
+  if (!mg) cuerpo = esJuan ? `<span class="bad">No hay topes para ese día.</span>` : `Pon al menos un tope para calcular el margen.`;
+  else {
+    const nombres = { kcal: "kcal", "proteína": "proteína", carbohidrato: "carbohidrato" };
+    cuerpo = `<div class="big">Caben hasta ${mg.max > 0 ? qtyText(redondeaCant(mg.max, u), u) : "0 (ya no queda margen)"} de ${ing}</div>` +
+      `<table><tr><th>Macro</th><th>Ya lleva</th><th>Tope</th><th>Margen</th><th>Máx. ${u}</th></tr>` +
+      mg.lim.map(l => {
+        const i = ["kcal", "proteína", "carbohidrato"].indexOf(l.macro);
+        return `<tr><td>${nombres[l.macro]}</td><td>${f1(cons[i])}</td><td>${fmtNum(topes[i])}</td><td${l.resto < 0 ? ' class="bad"' : ""}>${f1(l.resto)}</td><td>${fmtNum(redondeaCant(l.max, u))}</td></tr>`;
+      }).join("") + `</table><p class="nota" style="margin-top:6px;">Manda el macro más restrictivo. La comida fuera de casa no está contada en el menú.</p>`;
+  }
+  $c("cm_out").innerHTML = `${cuerpo}<p style="margin-top:8px;">${diaTxt}<br>${semTxt}</p>`;
+}
+
+function renderCalc() {
+  const persona = getPersonaMacros();
+  document.querySelectorAll("#calcPersona button").forEach(b => b.classList.toggle("active", b.dataset.persona === persona));
+  renderCalcSust(); renderCalcMargen();
+}
+function initCalc() {
+  $c("cs_orig").innerHTML = opcionesIng("Patata");
+  $c("cs_a").innerHTML = opcionesIng("Patata");
+  $c("cs_b").innerHTML = opcionesIng("Arroz blanco", true);
+  $c("cm_ing").innerHTML = opcionesIng("Chuleta de cerdo (con hueso)");
+  $c("cm_fecha").innerHTML = DATA.calendario.map(c => `<option value="${c.fecha}">${c.dia} ${c.fecha.slice(0, 5)}</option>`).join("");
+  $c("cm_fecha").value = currentFecha;
+  try { const o = JSON.parse(localStorage.getItem("tuppersync:arantxa-topes") || "[]"); $c("cm_ok").value = o[0] || ""; $c("cm_op").value = o[1] || ""; $c("cm_oc").value = o[2] || ""; } catch (e) {}
+  ["cs_orig", "cs_qty", "cs_macro", "cs_a", "cs_b", "cs_pct"].forEach(id => $c(id).addEventListener("input", renderCalcSust));
+  ["cm_fecha", "cm_ing", "cm_ok", "cm_op", "cm_oc"].forEach(id => $c(id).addEventListener("input", renderCalcMargen));
+  document.querySelectorAll("#calcPersona button").forEach(b => b.addEventListener("click", () => { setPersonaMacros(b.dataset.persona); renderCalc(); }));
+  renderCalc();
+}
+
 /* ---------- init ---------- */
 currentFecha = pickDefaultFecha();
 renderHoy();
 renderCalendario();
-renderCompra();
+seleccionarSemana(semanaActual());
+initCalc();
 </script>
